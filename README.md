@@ -84,8 +84,9 @@ or re-uploads.
 2. Connect the cable and accept the **"Allow USB debugging?"** prompt on the phone.
 3. **Android SDK Platform-Tools** (`adb`) from Google:
    https://developer.android.com/tools/releases/platform-tools
-   Whether KOD will ship `adb` itself is still being decided. Until then, install it yourself and
-   add it to your `PATH`.
+   KOD does not include `adb`: Google provides it under license terms that restrict redistribution.
+   Extract the zip to a folder of your choice and add that folder to your `PATH` (Start menu:
+   search for **Edit environment variables for your account**). Start KOD again afterwards.
 4. A **USB driver**, only if Windows does not recognize the phone:
    https://developer.android.com/studio/run/oem-usb (links to each manufacturer's official driver).
 
@@ -98,8 +99,9 @@ You can turn USB debugging off again when you are done.
    Apple's software provides the USB connection to the iPhone on Windows, and KOD cannot ship it.
    (Exactly which Apple component is needed will be confirmed during device testing.)
 2. Unlock the iPhone, connect the cable and tap **"Trust This Computer"**.
-3. **libimobiledevice tools:** there are no official Windows builds yet. How KOD will provide
-   them is still being decided. Until then, iPhone support on Windows is not available.
+3. **libimobiledevice tools:** the project publishes source code only, no Windows builds, and KOD
+   does not include them yet. Shipping them, built from the official source, will be decided
+   together with the first iPhone feature. Until then, iPhone support on Windows is not available.
 
 ## Installing KOD
 
