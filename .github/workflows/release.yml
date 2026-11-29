@@ -29,8 +29,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout
-        # Pinned commit SHA for actions/checkout v4.2.2
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        # Pinned commit SHA for actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           # Full history: the next step checks that the tagged commit is on main.
           fetch-depth: 0
@@ -57,10 +57,11 @@ jobs:
           "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Setup Node
-        # Pinned commit SHA for actions/setup-node v4.1.0
-        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af
+        # Pinned commit SHA for actions/setup-node v7.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
+          package-manager-cache: false  # no automatic npm cache (setup-node v5+)
 
       - name: Install Rust toolchain
         run: |
@@ -116,8 +117,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        # Pinned commit SHA for actions/checkout v4.2.2
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        # Pinned commit SHA for actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 

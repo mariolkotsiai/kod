@@ -34,8 +34,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        # Pinned commit SHA for actions/checkout v4.2.2
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        # Pinned commit SHA for actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -43,8 +43,8 @@ jobs:
       # pull_request / push: scans the commit range of the event.
       # workflow_dispatch / schedule: no range is passed, so the whole history is scanned.
       - name: Run Gitleaks
-        # Pinned commit SHA for gitleaks/gitleaks-action v2.3.9 (verified with git ls-remote)
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7
+        # Pinned commit SHA for gitleaks/gitleaks-action v3.0.0 (verified with git ls-remote)
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -67,7 +67,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        # Pinned commit SHA for actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
@@ -87,10 +88,11 @@ jobs:
         run: cargo audit
 
       - name: Setup Node.js
-        # Pinned commit SHA for actions/setup-node v4.1.0
-        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af
+        # Pinned commit SHA for actions/setup-node v7.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
+          package-manager-cache: false  # no automatic npm cache (setup-node v5+)
 
       - name: Run npm audit
         run: npm audit --audit-level=high
