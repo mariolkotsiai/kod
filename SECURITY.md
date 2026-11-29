@@ -29,8 +29,12 @@
 ## Known Limitations
 - Restore to the device and the `FullData` / `FullImage` backup modes are not implemented yet;
   they return an explicit error instead of reporting success.
-- `adb` / `fastboot` / libimobiledevice tools are resolved from `PATH` until they are bundled as
-  pinned, hash-verified sidecars.
+- `adb` / `fastboot` / libimobiledevice tools are not shipped with KOD, and KOD does not verify
+  their binaries. On Windows they are looked up by name in the order of Rust's
+  `std::process::Command`: KOD's installation folder, the Windows system folders, then `PATH`.
+  Whoever can write to one of these folders decides which tool KOD runs (for a per-user
+  installation, that includes the user's own account). Bundling pinned, hash-verified copies will
+  be revisited with the first feature that uses these tools.
 - The companion APK is only sideloaded when its SHA-256 matches `EXPECTED_APK_SHA256`
   (empty by default, i.e. sideloading is refused).
 
