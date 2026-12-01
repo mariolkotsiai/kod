@@ -23,6 +23,9 @@
   be passed after `shell`.
 - **IPC surface:** Strict Content-Security-Policy, and only the explicitly listed app commands are
   callable from the webview (`build.rs` app manifest + `capabilities/default.json`).
+- **Attaching a phone:** The webview only names a phone. The backend attaches it only if `adb`
+  lists that serial at that moment as authorized (`device` state, i.e. the user accepted
+  "Allow USB debugging?" on the phone). Serials are validated before they reach `adb -s`.
 - **Restore input:** Restore paths are canonicalized and confined to the application's backup
   directory, must have the `.ombackup` extension and are size-capped.
 
@@ -33,8 +36,9 @@
   their binaries. On Windows they are looked up by name in the order of Rust's
   `std::process::Command`: KOD's installation folder, the Windows system folders, then `PATH`.
   Whoever can write to one of these folders decides which tool KOD runs (for a per-user
-  installation, that includes the user's own account). Bundling pinned, hash-verified copies will
-  be revisited with the first feature that uses these tools.
+  installation, that includes the user's own account). To make this visible, the app shows the
+  version and full path of the `adb` it runs. Bundling pinned, hash-verified copies will be
+  revisited later.
 - The companion APK is only sideloaded when its SHA-256 matches `EXPECTED_APK_SHA256`
   (empty by default, i.e. sideloading is refused).
 

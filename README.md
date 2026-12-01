@@ -61,7 +61,8 @@ You may only use KOD on devices you own or are authorized to manage.
 |---|---|
 | Encrypted backup archive format (`.ombackup`, AES-256-GCM, Argon2id) | Implemented and tested |
 | Safe execution of `adb` / libimobiledevice tools (no shell, allowlist, timeouts) | Implemented and tested |
-| Connecting a phone from the app | **Not yet** |
+| Connecting an Android phone from the app (needs `adb`, see [Requirements](#for-android-phones)) | Implemented, not yet tested with a real phone |
+| Connecting an iPhone from the app | **Not yet** |
 | Backup, transfer, restore with a real phone | **Not yet** |
 | Windows installer (not code-signed yet) | Built automatically for each release, see [Installing KOD](#installing-kod) |
 
@@ -87,6 +88,7 @@ or re-uploads.
    KOD does not include `adb`: Google provides it under license terms that restrict redistribution.
    Extract the zip to a folder of your choice and add that folder to your `PATH` (Start menu:
    search for **Edit environment variables for your account**). Start KOD again afterwards.
+   KOD shows the version and the full path of the `adb` it uses under **Connect a phone**.
 4. A **USB driver**, only if Windows does not recognize the phone:
    https://developer.android.com/studio/run/oem-usb (links to each manufacturer's official driver).
 

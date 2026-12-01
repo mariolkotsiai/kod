@@ -4,8 +4,14 @@
 use crate::core::archive_io::resolve_restore_path;
 use crate::core::device_pool::{DevicePool, DiscoveredUsbDevice, SlotStatus};
 use crate::core::pal::{
-    BackupMode, BackupResult, DeviceSlot, DiagnosticsReport, RestoreMode, RestoreResult,
+    BackupMode, BackupResult, DeviceSlot, DiagnosticsReport, PalError, Platform, RestoreMode,
+    RestoreResult,
 };
+use crate::protocols::android::discovery::{
+    adb_tool_info, list_adb_devices, AdbDevice, AdbState, AdbToolInfo,
+};
+use crate::protocols::android::AndroidDevice;
+use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
@@ -53,13 +59,14 @@ pub async fn run_diagnostics(
     slot_idx: u8,
 ) -> Result<DiagnosticsReport, String> {
     let slot = map_slot(slot_idx)?;
+    // One operation at a time per slot; the guard is held until the function returns. Taken
+    // before `get_device`, so `detach_slot` cannot remove the phone between the two steps.
+    let _guard = state.pool.lock_slot(slot).await;
     let device = state
         .pool
         .get_device(slot)
         .await
         .map_err(|e| e.to_string())?;
-    // One operation at a time per slot; the guard is held until the function returns.
-    let _guard = state.pool.lock_slot(slot).await;
     device.get_diagnostics().await.map_err(|e| e.to_string())
 }
 
@@ -74,13 +81,13 @@ pub async fn run_backup(
     // Wipe our copy of the passphrase when this command returns.
     let passphrase = Zeroizing::new(passphrase);
     let slot = map_slot(slot_idx)?;
+    let out_dir = backups_dir(&app)?;
+    let _guard = state.pool.lock_slot(slot).await;
     let device = state
         .pool
         .get_device(slot)
         .await
         .map_err(|e| e.to_string())?;
-    let out_dir = backups_dir(&app)?;
-    let _guard = state.pool.lock_slot(slot).await;
     device
         .backup(mode, passphrase.as_str(), &out_dir)
         .await
@@ -99,11 +106,6 @@ pub async fn run_restore(
 ) -> Result<RestoreResult, String> {
     let passphrase = Zeroizing::new(passphrase);
     let slot = map_slot(slot_idx)?;
-    let device = state
-        .pool
-        .get_device(slot)
-        .await
-        .map_err(|e| e.to_string())?;
 
     // Confine the path to the backups dir, require the .ombackup extension, cap the size.
     // The webview can no longer make the backend read arbitrary files.
@@ -111,6 +113,11 @@ pub async fn run_restore(
         .await
         .map_err(|e| e.to_string())?;
     let _guard = state.pool.lock_slot(slot).await;
+    let device = state
+        .pool
+        .get_device(slot)
+        .await
+        .map_err(|e| e.to_string())?;
     device
         .restore(
             safe_path,
@@ -120,6 +127,131 @@ pub async fn run_restore(
         )
         .await
         .map_err(|e| e.to_string())
+}
+
+// ---------------------------------------------------------------- connecting Android phones
+
+/// One phone that adb lists, plus the slot it is attached to (if any).
+#[derive(Debug, Clone, Serialize)]
+pub struct AndroidCandidate {
+    pub serial: String,
+    pub state: AdbState,
+    pub model: Option<String>,
+    pub attached_slot: Option<DeviceSlot>,
+}
+
+/// Result of [`scan_android`].
+#[derive(Debug, Clone, Serialize)]
+pub struct AndroidScan {
+    /// `None` = adb is not installed (or not on the lookup path); `devices` is then empty.
+    pub adb: Option<AdbToolInfo>,
+    pub devices: Vec<AndroidCandidate>,
+}
+
+/// Marks which listed phones already occupy a slot (matched by serial, Android slots only).
+fn with_attached_slots(found: Vec<AdbDevice>, slots: &[SlotStatus]) -> Vec<AndroidCandidate> {
+    found
+        .into_iter()
+        .map(|d| {
+            let attached_slot = slots
+                .iter()
+                .find(|s| {
+                    s.platform == Some(Platform::Android)
+                        && s.device_id.as_deref() == Some(d.serial.as_str())
+                })
+                .map(|s| s.slot);
+            AndroidCandidate {
+                serial: d.serial,
+                state: d.state,
+                model: d.model,
+                attached_slot,
+            }
+        })
+        .collect()
+}
+
+/// What the user has to do for a phone that cannot be attached yet.
+fn not_ready_message(state: AdbState) -> &'static str {
+    match state {
+        AdbState::Device => "The phone is ready",
+        AdbState::Unauthorized => {
+            "Unlock the phone and accept \"Allow USB debugging?\" for this computer"
+        }
+        AdbState::Offline => "The phone does not respond: unplug the cable and connect it again",
+        AdbState::NoPermissions => "This computer does not allow access to the phone's USB device",
+        AdbState::NotBootedNormally => {
+            "Start the phone normally (it is in recovery or bootloader mode)"
+        }
+        AdbState::Unknown => "The phone is in a state KOD does not support",
+    }
+}
+
+/// Lists the Android phones adb sees right now. Polled by the UI every few seconds.
+#[tauri::command]
+pub async fn scan_android(state: State<'_, AppState>) -> Result<AndroidScan, String> {
+    let adb = match adb_tool_info().await {
+        Ok(info) => info,
+        Err(PalError::ToolNotFound(_)) => {
+            return Ok(AndroidScan {
+                adb: None,
+                devices: Vec::new(),
+            })
+        }
+        Err(e) => return Err(e.to_string()),
+    };
+    let found = list_adb_devices().await.map_err(|e| e.to_string())?;
+    let slots = state.pool.list_slots().await;
+    Ok(AndroidScan {
+        adb: Some(adb),
+        devices: with_attached_slots(found, &slots),
+    })
+}
+
+/// Puts an authorized Android phone into a free slot and returns the new slot list.
+///
+/// The webview only names the phone: the serial must appear in adb's own list right now, in the
+/// `device` (authorized) state, so a page can never attach a phone the user has not approved.
+#[tauri::command]
+pub async fn attach_android(
+    state: State<'_, AppState>,
+    serial: String,
+    slot_idx: u8,
+) -> Result<Vec<SlotStatus>, String> {
+    let slot = map_slot(slot_idx)?;
+    let listed = list_adb_devices()
+        .await
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|d| d.serial == serial)
+        .ok_or_else(|| "This phone is no longer connected".to_string())?;
+    if listed.state != AdbState::Device {
+        return Err(not_ready_message(listed.state).to_string());
+    }
+
+    let device = AndroidDevice::new(listed.serial, slot, None).with_model(listed.model);
+    state
+        .pool
+        .attach_device(Arc::new(device))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(state.pool.list_slots().await)
+}
+
+/// Frees a slot (the phone itself is not touched) and returns the new slot list.
+/// Waits until an operation that is running on that slot has finished.
+#[tauri::command]
+pub async fn detach_slot(
+    state: State<'_, AppState>,
+    slot_idx: u8,
+) -> Result<Vec<SlotStatus>, String> {
+    let slot = map_slot(slot_idx)?;
+    let _guard = state.pool.lock_slot(slot).await;
+    state
+        .pool
+        .detach_slot(slot)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(state.pool.list_slots().await)
 }
 
 #[cfg(test)]
@@ -133,6 +265,52 @@ mod tests {
         assert_eq!(map_slot(1), Ok(DeviceSlot::Slot1));
         for bad in [2u8, 3, 127, 255] {
             assert!(map_slot(bad).is_err(), "slot index {bad} must be rejected");
+        }
+    }
+
+    fn slot(slot: DeviceSlot, id: Option<&str>, platform: Option<Platform>) -> SlotStatus {
+        SlotStatus {
+            slot,
+            occupied: id.is_some(),
+            device_id: id.map(str::to_string),
+            platform,
+            display_name: None,
+        }
+    }
+
+    fn found(serial: &str) -> AdbDevice {
+        AdbDevice {
+            serial: serial.to_string(),
+            state: AdbState::Device,
+            model: None,
+        }
+    }
+
+    #[test]
+    fn attached_slots_match_android_serials_only() {
+        let slots = [
+            slot(DeviceSlot::Slot0, Some("SAME-ID"), Some(Platform::Apple)),
+            slot(DeviceSlot::Slot1, Some("PHONE-B"), Some(Platform::Android)),
+        ];
+        let result = with_attached_slots(
+            vec![found("SAME-ID"), found("PHONE-B"), found("PHONE-C")],
+            &slots,
+        );
+        let attached: Vec<Option<DeviceSlot>> = result.iter().map(|c| c.attached_slot).collect();
+        // An iPhone with the same ID string does not count as this Android phone.
+        assert_eq!(attached, vec![None, Some(DeviceSlot::Slot1), None]);
+    }
+
+    #[test]
+    fn every_state_that_blocks_attaching_has_a_message() {
+        for state in [
+            AdbState::Unauthorized,
+            AdbState::Offline,
+            AdbState::NoPermissions,
+            AdbState::NotBootedNormally,
+            AdbState::Unknown,
+        ] {
+            assert!(!not_ready_message(state).is_empty());
         }
     }
 }

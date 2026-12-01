@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AndroidScan,
   BackupMode,
   BackupResult,
   DiagnosticsReport,
@@ -8,6 +9,9 @@ import type {
   RestoreResult,
   SlotStatus,
 } from "../types/toolkit";
+
+/** How often the app asks adb which phones are connected. */
+const SCAN_INTERVAL_MS = 3000;
 
 /** The backend rejects with a plain string; fall back gracefully for any other shape. */
 function toMessage(err: unknown): string {
@@ -24,6 +28,11 @@ export function useDevicePool() {
   const [slots, setSlots] = useState<SlotStatus[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [scan, setScan] = useState<AndroidScan | null>(null);
+  /** Kept apart from `error`, so the background scan never hides the result of a user action. */
+  const [scanError, setScanError] = useState<string | null>(null);
+  /** True while a scan is running: a slow adb must not pile up overlapping scans. */
+  const scanning = useRef(false);
 
   const refreshSlots = useCallback(async () => {
     try {
@@ -35,9 +44,69 @@ export function useDevicePool() {
     }
   }, []);
 
+  const scanAndroid = useCallback(async () => {
+    if (scanning.current) return;
+    scanning.current = true;
+    try {
+      setScan(await invoke<AndroidScan>("scan_android"));
+      setScanError(null);
+    } catch (err) {
+      setScanError(toMessage(err));
+    } finally {
+      scanning.current = false;
+    }
+  }, []);
+
   useEffect(() => {
     void refreshSlots();
   }, [refreshSlots]);
+
+  // Scan now, then every few seconds while the window is visible.
+  useEffect(() => {
+    void scanAndroid();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void scanAndroid();
+    }, SCAN_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [scanAndroid]);
+
+  /** Puts an authorized Android phone into a slot. Returns true on success. */
+  const attachAndroid = useCallback(
+    async (serial: string, slotIdx: 0 | 1): Promise<boolean> => {
+      setBusy(true);
+      try {
+        setSlots(await invoke<SlotStatus[]>("attach_android", { serial, slotIdx }));
+        setError(null);
+        return true;
+      } catch (err) {
+        setError(toMessage(err));
+        return false;
+      } finally {
+        setBusy(false);
+        void scanAndroid();
+      }
+    },
+    [scanAndroid]
+  );
+
+  /** Frees a slot. The phone itself is not changed. */
+  const detachSlot = useCallback(
+    async (slotIdx: 0 | 1): Promise<boolean> => {
+      setBusy(true);
+      try {
+        setSlots(await invoke<SlotStatus[]>("detach_slot", { slotIdx }));
+        setError(null);
+        return true;
+      } catch (err) {
+        setError(toMessage(err));
+        return false;
+      } finally {
+        setBusy(false);
+        void scanAndroid();
+      }
+    },
+    [scanAndroid]
+  );
 
   const runDiagnostics = useCallback(async (slotIdx: 0 | 1): Promise<DiagnosticsReport | null> => {
     setBusy(true);
@@ -99,5 +168,18 @@ export function useDevicePool() {
     []
   );
 
-  return { slots, error, busy, refreshSlots, runDiagnostics, runBackup, runRestore };
+  return {
+    slots,
+    error,
+    busy,
+    scan,
+    scanError,
+    refreshSlots,
+    scanAndroid,
+    attachAndroid,
+    detachSlot,
+    runDiagnostics,
+    runBackup,
+    runRestore,
+  };
 }
