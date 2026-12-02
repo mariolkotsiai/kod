@@ -235,14 +235,15 @@ XYZ789                 something-new
 
     #[test]
     fn parses_adb_version_output() {
+        // Real output of Platform-Tools 37.0.3 on Windows 11 (2026-12-01), install path shortened.
         let raw = "Android Debug Bridge version 1.0.41\r\n\
-                   Version 37.0.3-14500000\r\n\
+                   Version 37.0.3-16887417\r\n\
                    Installed as C:\\Tools\\platform-tools\\adb.exe\r\n\
                    Running on Windows 10.0.26200\r\n";
         assert_eq!(
             parse_adb_version(raw),
             AdbToolInfo {
-                version: Some("37.0.3-14500000".to_string()),
+                version: Some("37.0.3-16887417".to_string()),
                 path: Some("C:\\Tools\\platform-tools\\adb.exe".to_string()),
             }
         );
