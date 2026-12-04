@@ -123,6 +123,10 @@ pub struct RestoreResult {
 pub enum PalError {
     #[error("Transport or USB I/O failure: {0}")]
     Transport(String),
+    /// The phone with this serial is no longer listed by the tool (cable pulled, or the USB
+    /// connection was reset, e.g. by a weak front-panel port). Shown to the user as is.
+    #[error("The phone {0} is no longer connected: check the cable and that the phone is unlocked, or try another USB port")]
+    Disconnected(String),
     /// The external tool is not installed or not on the lookup path (see SECURITY.md).
     #[error("{0} was not found on this computer")]
     ToolNotFound(String),

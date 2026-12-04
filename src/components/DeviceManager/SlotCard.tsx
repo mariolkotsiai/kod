@@ -44,7 +44,7 @@ export function SlotCard({ slot, selected, reachable, disabled, onSelect, onDeta
       </button>
       {slot.occupied && reachable === false && (
         <p className="mt-2 text-xs text-amber-300">
-          Not responding: check the cable and that the phone is unlocked.
+          Not responding: check the cable and that the phone is unlocked, or try another USB port.
         </p>
       )}
       {slot.occupied && (

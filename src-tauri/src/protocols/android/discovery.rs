@@ -187,6 +187,23 @@ XYZ789                 something-new
     }
 
     #[test]
+    fn parses_real_adb_devices_output() {
+        // Real `adb devices -l` output of adb 37.0.3 on Windows 11 with a POCO F6 (Android 16),
+        // 2026-12-04. Serial replaced (same length, same spacing); line endings not captured.
+        let raw = "List of devices attached\n\
+                   0a1b2c3d               device product:peridot_global model:24069PC21G device:peridot transport_id:2\n\
+                   \n";
+        assert_eq!(
+            parse_adb_devices(raw),
+            vec![AdbDevice {
+                serial: "0a1b2c3d".to_string(),
+                state: AdbState::Device,
+                model: Some("24069PC21G".to_string()),
+            }]
+        );
+    }
+
+    #[test]
     fn plain_tab_separated_output_also_parses() {
         let raw = "List of devices attached\r\nR58M12345AB\tdevice\r\n\r\n";
         assert_eq!(
