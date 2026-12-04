@@ -1,18 +1,29 @@
-//! Finding Android phones with `adb devices -l`, and reading which `adb` the computer runs.
+//! Finding Android phones with `adb devices -l`, their commercial names, and reading which `adb`
+//! the computer runs.
 //!
 //! The parsers are pure functions so they can be tested without a phone or `adb`.
 
-use super::executor::validate_serial;
+use super::executor::{run_adb_timeout, validate_serial};
 use crate::core::exec::exec;
 use crate::core::pal::PalError;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::future::Future;
 use std::time::Duration;
+use tokio::sync::Mutex;
 
 /// The first `adb` call may also start the adb server in the background, which takes a moment.
 const ADB_LIST_TIMEOUT: Duration = Duration::from_secs(15);
 const ADB_VERSION_TIMEOUT: Duration = Duration::from_secs(10);
-/// The model name comes from the phone: keep it short before it reaches the UI.
-const MAX_MODEL_CHARS: usize = 64;
+/// Reading one property is quick; the UI scan waits for it, so do not wait long.
+const GETPROP_TIMEOUT: Duration = Duration::from_secs(5);
+/// Names come from the phone: keep them short before they reach the UI.
+const MAX_NAME_CHARS: usize = 64;
+/// Android property with the commercial name, e.g. "POCO F6" where adb reports "24069PC21G".
+/// Xiaomi, Redmi and POCO phones set it; on other phones it may be empty (adb's model is shown then).
+const MARKET_NAME_PROP: &str = "ro.product.marketname";
+/// More phones than this in one session is unusual: the remembered names are then forgotten.
+const MAX_REMEMBERED_NAMES: usize = 32;
 /// Line that `adb devices` prints before the device list.
 const LIST_HEADER: &str = "List of devices attached";
 
@@ -67,14 +78,16 @@ pub struct AdbToolInfo {
     pub path: Option<String>,
 }
 
-/// Turns adb's `model:` value into display text: `_` back to spaces, only plain characters,
-/// at most [`MAX_MODEL_CHARS`]. `None` when nothing is left.
-fn clean_model(raw: &str) -> Option<String> {
+/// Turns a name from the phone (adb's `model:` value or the commercial name) into display text:
+/// `_` back to spaces, only plain characters, at most [`MAX_NAME_CHARS`]. `None` when nothing is
+/// left.
+fn clean_name(raw: &str) -> Option<String> {
     let cleaned: String = raw
+        .trim()
         .chars()
         .map(|c| if c == '_' { ' ' } else { c })
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '.' | '+' | '(' | ')'))
-        .take(MAX_MODEL_CHARS)
+        .take(MAX_NAME_CHARS)
         .collect();
     let trimmed = cleaned.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_string())
@@ -98,7 +111,7 @@ fn parse_device_line(line: &str) -> Option<AdbDevice> {
         _ => tokens[2..]
             .iter()
             .find_map(|t| t.strip_prefix("model:"))
-            .and_then(clean_model),
+            .and_then(clean_name),
     };
 
     Some(AdbDevice {
@@ -149,9 +162,67 @@ pub async fn adb_tool_info() -> Result<AdbToolInfo, PalError> {
     Ok(parse_adb_version(&out))
 }
 
+/// Asks an authorized phone for its commercial name (`getprop ro.product.marketname`).
+/// `Ok(None)` when the phone does not set it (getprop then prints an empty line).
+async fn read_market_name(serial: &str) -> Result<Option<String>, PalError> {
+    let out = run_adb_timeout(
+        serial,
+        &["shell", "getprop", MARKET_NAME_PROP],
+        GETPROP_TIMEOUT,
+    )
+    .await?;
+    Ok(clean_name(&out))
+}
+
+/// Commercial names already read from phones, by serial. The UI scans every few seconds, so each
+/// phone is asked only once per session.
+#[derive(Default)]
+pub struct MarketNames {
+    known: Mutex<HashMap<String, Option<String>>>,
+}
+
+impl MarketNames {
+    /// The commercial name of an authorized phone ("POCO F6"), or `None` when it has none.
+    /// A phone that could not be asked (e.g. it dropped off USB) is asked again next time.
+    pub async fn get(&self, serial: &str) -> Option<String> {
+        self.get_or_read(
+            serial,
+            |serial| async move { read_market_name(&serial).await },
+        )
+        .await
+    }
+
+    /// [`Self::get`] with the phone query passed in, so the remembering can be tested without one.
+    async fn get_or_read<F, Fut>(&self, serial: &str, read: F) -> Option<String>
+    where
+        F: FnOnce(String) -> Fut,
+        Fut: Future<Output = Result<Option<String>, PalError>>,
+    {
+        if let Some(name) = self.known.lock().await.get(serial) {
+            return name.clone();
+        }
+        // The lock is not held while the phone is asked: that can take seconds.
+        match read(serial.to_string()).await {
+            Ok(name) => {
+                let mut known = self.known.lock().await;
+                if known.len() >= MAX_REMEMBERED_NAMES {
+                    known.clear();
+                }
+                known.insert(serial.to_string(), name.clone());
+                name
+            }
+            Err(e) => {
+                tracing::debug!(error = %e, "could not read the phone's commercial name");
+                None
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[test]
     fn parses_devices_in_every_state() {
@@ -242,12 +313,82 @@ XYZ789                 something-new
 
     #[test]
     fn model_names_are_cleaned_and_capped() {
-        assert_eq!(clean_model("Pixel_8_Pro").as_deref(), Some("Pixel 8 Pro"));
-        assert_eq!(clean_model("<script>").as_deref(), Some("script"));
-        assert_eq!(clean_model("___"), None);
-        assert_eq!(clean_model(""), None);
+        assert_eq!(clean_name("Pixel_8_Pro").as_deref(), Some("Pixel 8 Pro"));
+        assert_eq!(clean_name("<script>").as_deref(), Some("script"));
+        assert_eq!(clean_name("___"), None);
+        assert_eq!(clean_name(""), None);
         let long = "A".repeat(500);
-        assert_eq!(clean_model(&long).map(|m| m.len()), Some(MAX_MODEL_CHARS));
+        assert_eq!(clean_name(&long).map(|m| m.len()), Some(MAX_NAME_CHARS));
+    }
+
+    #[test]
+    fn getprop_output_becomes_a_display_name() {
+        // getprop prints the value and a line end; real spaces stay spaces.
+        assert_eq!(clean_name("POCO F6\r\n").as_deref(), Some("POCO F6"));
+        assert_eq!(
+            clean_name("Redmi Note 13 Pro+\n").as_deref(),
+            Some("Redmi Note 13 Pro+")
+        );
+        // An unset property prints an empty line: no name.
+        assert_eq!(clean_name("\n"), None);
+        // Characters outside the plain set are dropped, never shown.
+        assert_eq!(
+            clean_name("POCO\u{1b}[31m F6").as_deref(),
+            Some("POCO31m F6")
+        );
+    }
+
+    /// A stand-in for the phone: counts how often it is asked and gives `answer`.
+    async fn ask(
+        names: &MarketNames,
+        serial: &str,
+        asked: &AtomicUsize,
+        answer: Result<Option<&str>, ()>,
+    ) -> Option<String> {
+        names
+            .get_or_read(serial, |_| async move {
+                asked.fetch_add(1, Ordering::SeqCst);
+                answer
+                    .map(|name| name.map(str::to_string))
+                    .map_err(|()| PalError::Disconnected("x".to_string()))
+            })
+            .await
+    }
+
+    #[tokio::test]
+    async fn each_phone_is_asked_for_its_name_once() {
+        let names = MarketNames::default();
+        let asked = AtomicUsize::new(0);
+        for _ in 0..3 {
+            let name = ask(&names, "0a1b2c3d", &asked, Ok(Some("POCO F6"))).await;
+            assert_eq!(name.as_deref(), Some("POCO F6"));
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+
+        // "No name" is remembered too, so a phone without one is not asked on every scan.
+        assert_eq!(ask(&names, "PIXEL-1", &asked, Ok(None)).await, None);
+        assert_eq!(ask(&names, "PIXEL-1", &asked, Ok(None)).await, None);
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_failed_question_is_asked_again() {
+        let names = MarketNames::default();
+        let asked = AtomicUsize::new(0);
+        assert_eq!(ask(&names, "0a1b2c3d", &asked, Err(())).await, None);
+        let name = ask(&names, "0a1b2c3d", &asked, Ok(Some("POCO F6"))).await;
+        assert_eq!(name.as_deref(), Some("POCO F6"));
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn remembered_names_stay_bounded() {
+        let names = MarketNames::default();
+        let asked = AtomicUsize::new(0);
+        for i in 0..(MAX_REMEMBERED_NAMES * 2 + 1) {
+            ask(&names, &format!("PHONE-{i}"), &asked, Ok(Some("X"))).await;
+        }
+        assert!(names.known.lock().await.len() <= MAX_REMEMBERED_NAMES);
     }
 
     #[test]

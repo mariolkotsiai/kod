@@ -35,7 +35,7 @@ pub struct AndroidDevice {
     serial: String,
     slot: DeviceSlot,
     apk_path: Option<PathBuf>,
-    /// Model name from `adb devices -l`, for the UI only.
+    /// Name for the UI only: the commercial name ("POCO F6") or adb's model ("24069PC21G").
     model: Option<String>,
 }
 
@@ -49,7 +49,8 @@ impl AndroidDevice {
         }
     }
 
-    /// Sets the model name shown in the UI (see [`discovery::AdbDevice::model`]).
+    /// Sets the name shown in the UI (see [`discovery::MarketNames`] and
+    /// [`discovery::AdbDevice::model`]).
     pub fn with_model(mut self, model: Option<String>) -> Self {
         self.model = model;
         self
