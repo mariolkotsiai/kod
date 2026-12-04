@@ -36,6 +36,8 @@ pub struct SlotStatus {
     pub occupied: bool,
     pub device_id: Option<String>,
     pub platform: Option<Platform>,
+    /// Model name for the UI, when the device reported one.
+    pub display_name: Option<String>,
 }
 
 #[derive(Debug, Error)]
@@ -191,12 +193,14 @@ impl DevicePool {
                     occupied: true,
                     device_id: Some(dev.device_id().to_string()),
                     platform: Some(dev.platform()),
+                    display_name: dev.display_name().map(str::to_string),
                 },
                 None => SlotStatus {
                     slot,
                     occupied: false,
                     device_id: None,
                     platform: None,
+                    display_name: None,
                 },
             })
             .collect()

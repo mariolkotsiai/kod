@@ -1,3 +1,4 @@
+pub mod discovery;
 pub mod executor;
 
 use crate::core::archive_io::{read_and_verify_archive, sanitize_component, write_archive_atomic};
@@ -34,6 +35,8 @@ pub struct AndroidDevice {
     serial: String,
     slot: DeviceSlot,
     apk_path: Option<PathBuf>,
+    /// Model name from `adb devices -l`, for the UI only.
+    model: Option<String>,
 }
 
 impl AndroidDevice {
@@ -42,7 +45,14 @@ impl AndroidDevice {
             serial,
             slot,
             apk_path,
+            model: None,
         }
+    }
+
+    /// Sets the model name shown in the UI (see [`discovery::AdbDevice::model`]).
+    pub fn with_model(mut self, model: Option<String>) -> Self {
+        self.model = model;
+        self
     }
 
     /// Sideloads the companion APK after verifying its SHA-256 against [`EXPECTED_APK_SHA256`].
@@ -163,6 +173,10 @@ impl MobileDevice for AndroidDevice {
 
     fn platform(&self) -> Platform {
         Platform::Android
+    }
+
+    fn display_name(&self) -> Option<&str> {
+        self.model.as_deref()
     }
 
     async fn get_diagnostics(&self) -> Result<DiagnosticsReport, PalError> {

@@ -123,6 +123,13 @@ pub struct RestoreResult {
 pub enum PalError {
     #[error("Transport or USB I/O failure: {0}")]
     Transport(String),
+    /// The phone with this serial is no longer listed by the tool (cable pulled, or the USB
+    /// connection was reset, e.g. by a weak front-panel port). Shown to the user as is.
+    #[error("The phone {0} is no longer connected: check the cable and that the phone is unlocked, or try another USB port")]
+    Disconnected(String),
+    /// The external tool is not installed or not on the lookup path (see SECURITY.md).
+    #[error("{0} was not found on this computer")]
+    ToolNotFound(String),
     #[error("Peer trust / certificate verification failed: {0}")]
     UntrustedPeer(String),
     #[error("Checksum mismatch during pre-flight validation: expected {expected}, got {actual}")]
@@ -164,6 +171,11 @@ pub trait MobileDevice: Send + Sync {
     fn device_id(&self) -> &str;
     fn slot(&self) -> DeviceSlot;
     fn platform(&self) -> Platform;
+
+    /// Human-readable model name for the UI (e.g. "Pixel 8"), when known.
+    fn display_name(&self) -> Option<&str> {
+        None
+    }
 
     /// Collects diagnostics. Values that cannot be measured are reported as `None`/empty.
     async fn get_diagnostics(&self) -> Result<DiagnosticsReport, PalError>;

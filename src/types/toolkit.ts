@@ -8,6 +8,37 @@ export interface SlotStatus {
   occupied: boolean;
   device_id: string | null;
   platform: Platform | null;
+  /** Model name reported by the phone, e.g. "Pixel 8". */
+  display_name: string | null;
+}
+
+/** Connection state of an Android phone, as reported by `adb devices`. */
+export type AdbState =
+  | "Device"
+  | "Unauthorized"
+  | "Offline"
+  | "NoPermissions"
+  | "NotBootedNormally"
+  | "Unknown";
+
+/** Which adb KOD runs. Every field is null when adb did not report it. */
+export interface AdbToolInfo {
+  version: string | null;
+  path: string | null;
+}
+
+export interface AndroidCandidate {
+  serial: string;
+  state: AdbState;
+  model: string | null;
+  /** The slot this phone is attached to, or null. */
+  attached_slot: SlotName | null;
+}
+
+export interface AndroidScan {
+  /** null = adb is not installed (then `devices` is empty). */
+  adb: AdbToolInfo | null;
+  devices: AndroidCandidate[];
 }
 
 /** Every field is nullable: null means "not measured on this device", never a made-up value. */

@@ -144,12 +144,14 @@ async fn exec_error_does_not_forward_raw_stderr() {
 }
 
 #[tokio::test]
-async fn exec_reports_a_missing_program_as_transport_error() {
-    let err = exec("omnimobile-definitely-not-installed", &[], LIMIT)
+async fn exec_reports_a_missing_program_as_tool_not_found() {
+    let program = "omnimobile-definitely-not-installed";
+    let err = exec(program, &[], LIMIT)
         .await
         .expect_err("a missing program must fail");
+    // A distinct error, so the UI can say "install adb" instead of a generic failure.
     assert!(
-        matches!(err, PalError::Transport(ref m) if m.contains("Failed to execute")),
+        matches!(err, PalError::ToolNotFound(ref name) if name == program),
         "unexpected error: {err:?}"
     );
 }

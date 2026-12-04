@@ -7,6 +7,9 @@ fn main() {
             "run_diagnostics",
             "run_backup",
             "run_restore",
+            "scan_android",
+            "attach_android",
+            "detach_slot",
         ]));
 
     if let Err(e) = tauri_build::try_build(attributes) {

@@ -1,4 +1,4 @@
-use crate::core::exec::{exec, DEFAULT_TIMEOUT};
+use crate::core::exec::{exec, exec_raw, DEFAULT_TIMEOUT};
 use crate::core::pal::PalError;
 use std::time::Duration;
 
@@ -45,7 +45,27 @@ pub async fn run_adb_timeout(
     full.push(clean_serial);
     full.extend_from_slice(args);
 
-    exec("adb", &full, limit).await
+    let out = exec_raw("adb", &full, limit).await?;
+    if out.success {
+        return Ok(out.stdout);
+    }
+    // Raw stderr is logged at debug level only; it is never forwarded to the UI.
+    tracing::debug!(stderr = %out.stderr, "adb exited with failure");
+    if adb_reports_device_missing(&out.stderr, clean_serial) {
+        return Err(PalError::Disconnected(clean_serial.to_string()));
+    }
+    Err(PalError::Transport(
+        "adb exited with a non-zero status".to_string(),
+    ))
+}
+
+/// True when adb's stderr says the phone with `serial` is not connected (any more), e.g.
+/// `adb.exe: device '0a1b2c3d' not found` (adb 37.0.3 on Windows; the prefix is the program name).
+fn adb_reports_device_missing(stderr: &str, serial: &str) -> bool {
+    let needle = format!("device '{serial}' not found");
+    stderr
+        .lines()
+        .any(|line| line.trim_end().ends_with(&needle))
 }
 
 /// Executes `fastboot -s <serial> <args...>` without a shell, with a hard timeout.
@@ -91,7 +111,40 @@ pub async fn verify_adb_host_trust(serial: &str) -> Result<(), PalError> {
         }
     }
 
-    Err(PalError::Transport(format!(
-        "Device serial '{clean_serial}' not found in ADB list"
-    )))
+    Err(PalError::Disconnected(clean_serial.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_a_phone_that_is_gone() {
+        // Real stderr of adb 37.0.3 on Windows 11 after the phone dropped off USB (2026-12-04),
+        // serial replaced.
+        assert!(adb_reports_device_missing(
+            "adb.exe: device '0a1b2c3d' not found",
+            "0a1b2c3d"
+        ));
+        // Program name without ".exe" (adb on other systems; not verified) and a CRLF line end.
+        assert!(adb_reports_device_missing(
+            "adb: device '0a1b2c3d' not found\r\n",
+            "0a1b2c3d"
+        ));
+    }
+
+    #[test]
+    fn other_failures_are_not_reported_as_disconnected() {
+        // A different phone is missing: not this one.
+        assert!(!adb_reports_device_missing(
+            "adb.exe: device 'ffff0000' not found",
+            "0a1b2c3d"
+        ));
+        // A command that failed on the phone itself.
+        assert!(!adb_reports_device_missing(
+            "/system/bin/sh: cat: /sys/x: Permission denied",
+            "0a1b2c3d"
+        ));
+        assert!(!adb_reports_device_missing("", "0a1b2c3d"));
+    }
 }
