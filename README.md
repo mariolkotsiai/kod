@@ -39,7 +39,7 @@ KOD does it locally:
 | Messages (SMS) | Planned, view/export only | Planned, view/export only |
 | Phone-to-phone transfer (Android and iPhone, any direction) | Planned | Planned |
 | Full device backup | Not possible without root (app data is protected by Android) | Planned (standard local iPhone backup) |
-| Battery health, storage, device info | Planned | Planned |
+| Battery health, storage, device info | Partly working, see [What works today](#what-works-today) | Planned |
 | Hardware tests (sensors, touch screen) | Planned | Not planned (would need an Apple-signed app on the phone) |
 | Restore to the phone | Planned | Planned |
 
@@ -61,7 +61,8 @@ You may only use KOD on devices you own or are authorized to manage.
 |---|---|
 | Encrypted backup archive format (`.ombackup`, AES-256-GCM, Argon2id) | Implemented and tested |
 | Safe execution of `adb` / libimobiledevice tools (no shell, allowlist, timeouts) | Implemented and tested |
-| Connecting an Android phone from the app (needs `adb`, see [Requirements](#for-android-phones)) | Implemented, not yet tested with a real phone |
+| Connecting an Android phone from the app (needs `adb`, see [Requirements](#for-android-phones)) | Implemented and tested with one phone (POCO F6, Android 16, Windows 11) |
+| Android diagnostics: battery level and temperature, storage | Implemented and tested with the same phone. Battery health and charge cycles show "n/a" when the phone does not report them (as on that phone) |
 | Connecting an iPhone from the app | **Not yet** |
 | Backup, transfer, restore with a real phone | **Not yet** |
 | Windows installer (not code-signed yet) | Built automatically for each release, see [Installing KOD](#installing-kod) |
@@ -89,8 +90,15 @@ or re-uploads.
    Extract the zip to a folder of your choice and add that folder to your `PATH` (Start menu:
    search for **Edit environment variables for your account**). Start KOD again afterwards.
    KOD shows the version and the full path of the `adb` it uses under **Connect a phone**.
+   The first time `adb` starts, Windows Defender Firewall may ask whether to allow `adb.exe` on
+   networks. KOD uses `adb` over USB only and does not need this, so you can choose **Cancel**.
+   (KOD was tested with the `adb.exe` firewall rules turned off.)
 4. A **USB driver**, only if Windows does not recognize the phone:
    https://developer.android.com/studio/run/oem-usb (links to each manufacturer's official driver).
+
+If the phone shows **Ready** but then **Not responding** as soon as KOD reads from it, connect it to
+another USB port, preferably one on the back of a desktop computer. In testing, a front-panel port
+dropped the connection this way.
 
 You can turn USB debugging off again when you are done.
 
