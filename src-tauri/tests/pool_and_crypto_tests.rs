@@ -50,6 +50,7 @@ impl MobileDevice for MockDevice {
                 level_percent: Some(80),
                 health_percent: Some(96),
                 cycle_count: Some(110),
+                full_charge_capacity_mah: Some(3800),
                 temperature_celsius: Some(29.5),
             },
             storage: Some(StorageBreakdown {

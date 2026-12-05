@@ -37,6 +37,7 @@ export function DiagnosticsPanel({ report, onRun, disabled }: DiagnosticsPanelPr
               <div>Level: {orNA(report.battery.level_percent, "%")}</div>
               <div>Health: {orNA(report.battery.health_percent, "%")}</div>
               <div>Cycles: {orNA(report.battery.cycle_count)}</div>
+              <div>Capacity: {orNA(report.battery.full_charge_capacity_mah, " mAh")}</div>
               <div>Temp: {orNA(report.battery.temperature_celsius, "°C")}</div>
             </div>
           </div>

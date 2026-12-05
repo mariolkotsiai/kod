@@ -1,3 +1,4 @@
+mod battery;
 pub mod discovery;
 pub mod executor;
 
@@ -35,7 +36,7 @@ pub struct AndroidDevice {
     serial: String,
     slot: DeviceSlot,
     apk_path: Option<PathBuf>,
-    /// Model name from `adb devices -l`, for the UI only.
+    /// Name for the UI only: the commercial name ("POCO F6") or adb's model ("24069PC21G").
     model: Option<String>,
 }
 
@@ -49,7 +50,8 @@ impl AndroidDevice {
         }
     }
 
-    /// Sets the model name shown in the UI (see [`discovery::AdbDevice::model`]).
+    /// Sets the name shown in the UI (see [`discovery::MarketNames`] and
+    /// [`discovery::AdbDevice::model`]).
     pub fn with_model(mut self, model: Option<String>) -> Self {
         self.model = model;
         self
@@ -107,6 +109,14 @@ impl AndroidDevice {
             .ok()
     }
 
+    /// Best-effort `dumpsys <args>` (constant arguments only); `None` when it fails.
+    /// The output can be a few MB; it is parsed and dropped, never logged or stored.
+    async fn read_dumpsys(&self, args: &[&str]) -> Option<String> {
+        let mut full = vec!["shell", "dumpsys"];
+        full.extend_from_slice(args);
+        run_adb(&self.serial, &full).await.ok()
+    }
+
     async fn read_battery_telemetry(&self) -> Result<BatteryTelemetry, PalError> {
         let raw = run_adb(&self.serial, &["shell", "dumpsys", "battery"]).await?;
 
@@ -117,27 +127,47 @@ impl AndroidDevice {
             .and_then(|v| v.parse::<i32>().ok())
             .map(|tenths| tenths as f32 / 10.0);
 
-        let cycle_count = self
-            .read_sysfs_u64("/sys/class/power_supply/battery/cycle_count")
+        // Android's own figures come first: Android 16 does not let the adb shell read the kernel's
+        // battery files (SELinux). The files stay as a fallback for older phones (see battery.rs).
+        let cycle_count = match self
+            .read_dumpsys(&["activity", "broadcasts"])
             .await
-            .and_then(|v| u32::try_from(v).ok());
+            .and_then(|raw| battery::parse_sticky_cycle_count(&raw))
+        {
+            Some(cycles) => Some(cycles),
+            None => self
+                .read_sysfs_u64("/sys/class/power_supply/battery/cycle_count")
+                .await
+                .and_then(|v| u32::try_from(v).ok()),
+        };
+        // Kernel values are in µAh.
         let charge_full = self
             .read_sysfs_u64("/sys/class/power_supply/battery/charge_full")
             .await;
         let charge_design = self
             .read_sysfs_u64("/sys/class/power_supply/battery/charge_full_design")
             .await;
+        // Only with the real design capacity; Android does not report it to the adb shell.
         let health_percent = match (charge_full, charge_design) {
             (Some(full), Some(design)) if design > 0 => {
                 u8::try_from((full.saturating_mul(100) / design).min(100)).ok()
             }
             _ => None,
         };
+        let full_charge_capacity_mah = match self
+            .read_dumpsys(&["batterystats"])
+            .await
+            .and_then(|raw| battery::parse_learned_capacity_mah(&raw))
+        {
+            Some(mah) => Some(mah),
+            None => charge_full.and_then(|uah| u32::try_from(uah / 1000).ok()),
+        };
 
         Ok(BatteryTelemetry {
             level_percent,
             health_percent,
             cycle_count,
+            full_charge_capacity_mah,
             temperature_celsius,
         })
     }

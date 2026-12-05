@@ -6,6 +6,7 @@ pub mod tui; // standalone terminal UI, --tui (src/tui/mod.rs)
 
 use crate::core::device_pool::DevicePool;
 use crate::ipc::AppState;
+use crate::protocols::android::discovery::MarketNames;
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -25,7 +26,10 @@ pub async fn start_tui_mode(pool: Arc<DevicePool>) -> Result<(), BackendError> {
 /// Launches the Tauri GUI desktop application.
 pub fn start_gui_mode(pool: Arc<DevicePool>) -> Result<(), BackendError> {
     tauri::Builder::default()
-        .manage(AppState { pool })
+        .manage(AppState {
+            pool,
+            market_names: MarketNames::default(),
+        })
         .invoke_handler(tauri::generate_handler![
             ipc::scan_usb,
             ipc::get_slots,

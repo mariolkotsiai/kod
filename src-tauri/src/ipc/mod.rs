@@ -8,7 +8,7 @@ use crate::core::pal::{
     RestoreResult,
 };
 use crate::protocols::android::discovery::{
-    adb_tool_info, list_adb_devices, AdbDevice, AdbState, AdbToolInfo,
+    adb_tool_info, list_adb_devices, AdbDevice, AdbState, AdbToolInfo, MarketNames,
 };
 use crate::protocols::android::AndroidDevice;
 use serde::Serialize;
@@ -19,6 +19,8 @@ use zeroize::Zeroizing;
 
 pub struct AppState {
     pub pool: Arc<DevicePool>,
+    /// Commercial names of the Android phones seen so far ("POCO F6").
+    pub market_names: MarketNames,
 }
 
 fn map_slot(slot_idx: u8) -> Result<DeviceSlot, String> {
@@ -136,6 +138,8 @@ pub async fn run_restore(
 pub struct AndroidCandidate {
     pub serial: String,
     pub state: AdbState,
+    /// Name to show: the commercial name ("POCO F6") when the phone reports one, otherwise adb's
+    /// model ("24069PC21G").
     pub model: Option<String>,
     pub attached_slot: Option<DeviceSlot>,
 }
@@ -199,7 +203,13 @@ pub async fn scan_android(state: State<'_, AppState>) -> Result<AndroidScan, Str
         }
         Err(e) => return Err(e.to_string()),
     };
-    let found = list_adb_devices().await.map_err(|e| e.to_string())?;
+    let mut found = list_adb_devices().await.map_err(|e| e.to_string())?;
+    // Only an authorized phone answers shell commands.
+    for device in found.iter_mut().filter(|d| d.state == AdbState::Device) {
+        if let Some(name) = state.market_names.get(&device.serial).await {
+            device.model = Some(name);
+        }
+    }
     let slots = state.pool.list_slots().await;
     Ok(AndroidScan {
         adb: Some(adb),
@@ -228,7 +238,13 @@ pub async fn attach_android(
         return Err(not_ready_message(listed.state).to_string());
     }
 
-    let device = AndroidDevice::new(listed.serial, slot, None).with_model(listed.model);
+    // Usually already known from the last scan, so the phone is not asked again.
+    let name = state
+        .market_names
+        .get(&listed.serial)
+        .await
+        .or(listed.model);
+    let device = AndroidDevice::new(listed.serial, slot, None).with_model(name);
     state
         .pool
         .attach_device(Arc::new(device))

@@ -48,10 +48,8 @@ impl AppleDevice {
             .and_then(|v| v.parse::<u8>().ok())
             .map(|v| v.min(100));
         let cycle_count = gauge_u64(&gauge_raw, "CycleCount").and_then(|v| u32::try_from(v).ok());
-        let health_percent = match (
-            gauge_u64(&gauge_raw, "NominalChargeCapacity"),
-            gauge_u64(&gauge_raw, "DesignCapacity"),
-        ) {
+        let nominal_capacity = gauge_u64(&gauge_raw, "NominalChargeCapacity");
+        let health_percent = match (nominal_capacity, gauge_u64(&gauge_raw, "DesignCapacity")) {
             (Some(nominal), Some(design)) if design > 0 => {
                 u8::try_from((nominal.saturating_mul(100) / design).min(100)).ok()
             }
@@ -62,6 +60,7 @@ impl AppleDevice {
             level_percent,
             health_percent,
             cycle_count,
+            full_charge_capacity_mah: nominal_capacity.and_then(|v| u32::try_from(v).ok()),
             temperature_celsius: None,
         }
     }

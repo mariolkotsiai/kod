@@ -8,7 +8,7 @@ export interface SlotStatus {
   occupied: boolean;
   device_id: string | null;
   platform: Platform | null;
-  /** Model name reported by the phone, e.g. "Pixel 8". */
+  /** Name reported by the phone: the commercial name ("POCO F6") when known, else the model. */
   display_name: string | null;
 }
 
@@ -30,6 +30,7 @@ export interface AdbToolInfo {
 export interface AndroidCandidate {
   serial: string;
   state: AdbState;
+  /** Commercial name ("POCO F6") when the phone reports one, else adb's model ("24069PC21G"). */
   model: string | null;
   /** The slot this phone is attached to, or null. */
   attached_slot: SlotName | null;
@@ -46,6 +47,8 @@ export interface BatteryTelemetry {
   level_percent: number | null;
   health_percent: number | null;
   cycle_count: number | null;
+  /** What the battery holds when full, as last measured by the phone (mAh). */
+  full_charge_capacity_mah: number | null;
   temperature_celsius: number | null;
 }
 
