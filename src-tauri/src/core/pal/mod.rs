@@ -64,6 +64,9 @@ pub struct BatteryTelemetry {
     /// Capacity relative to design capacity, only when the device exposes both values.
     pub health_percent: Option<u8>,
     pub cycle_count: Option<u32>,
+    /// What the battery holds when full, as last measured by the device (mAh). Shown even when
+    /// the design capacity (and so `health_percent`) is unknown.
+    pub full_charge_capacity_mah: Option<u32>,
     pub temperature_celsius: Option<f32>,
 }
 

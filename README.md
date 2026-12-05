@@ -62,7 +62,7 @@ You may only use KOD on devices you own or are authorized to manage.
 | Encrypted backup archive format (`.ombackup`, AES-256-GCM, Argon2id) | Implemented and tested |
 | Safe execution of `adb` / libimobiledevice tools (no shell, allowlist, timeouts) | Implemented and tested |
 | Connecting an Android phone from the app (needs `adb`, see [Requirements](#for-android-phones)) | Implemented and tested with one phone (POCO F6, Android 16, Windows 11) |
-| Android diagnostics: battery level and temperature, storage | Implemented and tested with the same phone. Battery health and charge cycles show "n/a" when the phone does not report them (as on that phone) |
+| Android diagnostics: battery level, temperature, charge cycles and full-charge capacity (mAh), storage | Implemented and tested with the same phone. Battery health (%) shows "n/a" when the phone does not report its design capacity (as on that phone) |
 | Connecting an iPhone from the app | **Not yet** |
 | Backup, transfer, restore with a real phone | **Not yet** |
 | Windows installer (not code-signed yet) | Built automatically for each release, see [Installing KOD](#installing-kod) |

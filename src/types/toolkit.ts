@@ -47,6 +47,8 @@ export interface BatteryTelemetry {
   level_percent: number | null;
   health_percent: number | null;
   cycle_count: number | null;
+  /** What the battery holds when full, as last measured by the phone (mAh). */
+  full_charge_capacity_mah: number | null;
   temperature_celsius: number | null;
 }
 
