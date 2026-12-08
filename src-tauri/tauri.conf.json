@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Kernel Overview and Diagnostics - KOD",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "io.github.mariolkotsiai.kod",
   "build": { "frontendDist": "../dist", "devUrl": "http://localhost:1420",
              "beforeDevCommand": "npm run dev", "beforeBuildCommand": "npm run build" },
