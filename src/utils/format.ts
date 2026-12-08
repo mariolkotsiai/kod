@@ -5,3 +5,8 @@ export function formatBytes(bytes: number): string {
   const value = bytes / Math.pow(1024, idx);
   return `${value.toFixed(1)} ${units[idx]}`;
 }
+
+/** Clock time in the computer's own format, e.g. "15:42:10". */
+export function formatTime(date: Date): string {
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}

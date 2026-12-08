@@ -2,10 +2,13 @@ import { useState } from "react";
 import { BackupPanel } from "./components/BackupRestore/BackupPanel";
 import { ConnectPanel } from "./components/DeviceManager/ConnectPanel";
 import { SlotCard } from "./components/DeviceManager/SlotCard";
-import { DiagnosticsPanel } from "./components/Diagnostics/DiagnosticsPanel";
+import {
+  DiagnosticsPanel,
+  type DiagnosticsMeasurement,
+} from "./components/Diagnostics/DiagnosticsPanel";
 import { ZeroTrustBanner } from "./components/SecurityStatus/ZeroTrustBanner";
 import { useDevicePool } from "./hooks/useDevicePool";
-import type { AndroidScan, DiagnosticsReport, SlotStatus } from "./types/toolkit";
+import type { AndroidScan, SlotStatus } from "./types/toolkit";
 
 /** Whether the phone in a slot is still listed as ready by adb (null = cannot tell). */
 function isReachable(slot: SlotStatus, scan: AndroidScan | null): boolean | null {
@@ -28,24 +31,39 @@ export default function App() {
     runBackup,
   } = useDevicePool();
   const [selected, setSelected] = useState<0 | 1>(0);
-  const [report, setReport] = useState<DiagnosticsReport | null>(null);
+  const [measurement, setMeasurement] = useState<DiagnosticsMeasurement | null>(null);
 
-  const hasDevice = slots[selected]?.occupied ?? false;
+  const current: SlotStatus | undefined = slots[selected];
+  const hasDevice = current?.occupied ?? false;
+  // Only the report of the phone that is in the selected slot right now. A report that arrives
+  // after the user picked the other slot is not shown under the wrong phone.
+  const shownMeasurement =
+    measurement &&
+    current?.occupied &&
+    measurement.report.slot === current.slot &&
+    measurement.report.device_id === current.device_id
+      ? measurement
+      : null;
+  const stale = current ? isReachable(current, scan) === false : false;
 
   const handleRunDiagnostics = async () => {
-    setReport(await runDiagnostics(selected));
+    const report = await runDiagnostics(selected);
+    // On failure the last measurement stays, with its time; the banner shows the error.
+    if (report) {
+      setMeasurement({ report, measuredAt: new Date() });
+    }
   };
 
   const handleAttach = async (serial: string, slotIdx: 0 | 1) => {
     if (await attachAndroid(serial, slotIdx)) {
       setSelected(slotIdx);
-      setReport(null);
+      setMeasurement(null);
     }
   };
 
   const handleDetach = async (slotIdx: 0 | 1) => {
     if ((await detachSlot(slotIdx)) && slotIdx === selected) {
-      setReport(null);
+      setMeasurement(null);
     }
   };
 
@@ -80,7 +98,7 @@ export default function App() {
                 disabled={busy}
                 onSelect={() => {
                   setSelected(slotIdx);
-                  setReport(null);
+                  setMeasurement(null);
                 }}
                 onDetach={() => void handleDetach(slotIdx)}
               />
@@ -97,7 +115,8 @@ export default function App() {
         />
 
         <DiagnosticsPanel
-          report={report}
+          measurement={shownMeasurement}
+          stale={stale}
           disabled={busy || !hasDevice}
           onRun={() => void handleRunDiagnostics()}
         />
