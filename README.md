@@ -93,6 +93,10 @@ or re-uploads.
    The first time `adb` starts, Windows Defender Firewall may ask whether to allow `adb.exe` on
    networks. KOD uses `adb` over USB only and does not need this, so you can choose **Cancel**.
    (KOD was tested with the `adb.exe` firewall rules turned off.)
+   `adb` runs a background server (`adb.exe`) that keeps the USB connection to the phone. When
+   you close KOD, it stops this server if KOD started it. If it was already running (for example,
+   started by Android Studio), KOD leaves it running for that tool. To stop it yourself, run
+   `adb kill-server`.
 4. A **USB driver**, only if Windows does not recognize the phone:
    https://developer.android.com/studio/run/oem-usb (links to each manufacturer's official driver).
 

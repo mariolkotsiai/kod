@@ -1,6 +1,7 @@
 mod battery;
 pub mod discovery;
 pub mod executor;
+pub mod server;
 
 use crate::core::archive_io::{read_and_verify_archive, sanitize_component, write_archive_atomic};
 use crate::core::crypto::{compute_sha256, encrypt_payload, ArchiveMeta};

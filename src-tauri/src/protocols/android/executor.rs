@@ -1,4 +1,5 @@
-use crate::core::exec::{exec, exec_raw, DEFAULT_TIMEOUT};
+use super::server::note_adb_stderr;
+use crate::core::exec::{exec, exec_raw, ExecOutput, DEFAULT_TIMEOUT};
 use crate::core::pal::PalError;
 use std::time::Duration;
 
@@ -25,6 +26,28 @@ pub fn validate_serial(serial: &str) -> Result<&str, PalError> {
     Ok(serial)
 }
 
+/// Runs `adb <args...>` without a shell. Every adb command of KOD goes through here, so KOD
+/// notices when one of them started the adb server (see [`super::server`]).
+async fn exec_adb(args: &[&str], limit: Duration) -> Result<ExecOutput, PalError> {
+    let out = exec_raw("adb", args, limit).await?;
+    note_adb_stderr(&out.stderr);
+    Ok(out)
+}
+
+/// Executes `adb <args...>` for commands without a phone (`devices`, `version`) and returns
+/// stdout. A non-zero exit status is an error; raw stderr is logged at debug level only and never
+/// forwarded to the UI.
+pub async fn run_adb_command(args: &[&str], limit: Duration) -> Result<String, PalError> {
+    let out = exec_adb(args, limit).await?;
+    if !out.success {
+        tracing::debug!(stderr = %out.stderr, "adb exited with failure");
+        return Err(PalError::Transport(
+            "adb exited with a non-zero status".to_string(),
+        ));
+    }
+    Ok(out.stdout)
+}
+
 /// Executes `adb -s <serial> <args...>` without a shell, with the default timeout.
 pub async fn run_adb(serial: &str, args: &[&str]) -> Result<String, PalError> {
     run_adb_timeout(serial, args, DEFAULT_TIMEOUT).await
@@ -45,7 +68,7 @@ pub async fn run_adb_timeout(
     full.push(clean_serial);
     full.extend_from_slice(args);
 
-    let out = exec_raw("adb", &full, limit).await?;
+    let out = exec_adb(&full, limit).await?;
     if out.success {
         return Ok(out.stdout);
     }
@@ -93,7 +116,7 @@ pub async fn fastboot_has_device(serial: &str) -> Result<bool, PalError> {
 /// Verifies that the target Android device has accepted the RSA host key (`device` state).
 pub async fn verify_adb_host_trust(serial: &str) -> Result<(), PalError> {
     let clean_serial = validate_serial(serial)?;
-    let stdout = exec("adb", &["devices"], ADB_DEVICES_TIMEOUT).await?;
+    let stdout = run_adb_command(&["devices"], ADB_DEVICES_TIMEOUT).await?;
 
     // No `.skip(1)`: the header and daemon-start lines never have the serial as first column.
     for line in stdout.lines() {
