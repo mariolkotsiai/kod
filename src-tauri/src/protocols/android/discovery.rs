@@ -3,8 +3,7 @@
 //!
 //! The parsers are pure functions so they can be tested without a phone or `adb`.
 
-use super::executor::{run_adb_timeout, validate_serial};
-use crate::core::exec::exec;
+use super::executor::{run_adb_command, run_adb_timeout, validate_serial};
 use crate::core::pal::PalError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -151,14 +150,14 @@ pub fn parse_adb_version(raw: &str) -> AdbToolInfo {
 /// Lists the phones adb can see right now, in every state.
 /// Returns [`PalError::ToolNotFound`] when adb is not installed.
 pub async fn list_adb_devices() -> Result<Vec<AdbDevice>, PalError> {
-    let out = exec("adb", &["devices", "-l"], ADB_LIST_TIMEOUT).await?;
+    let out = run_adb_command(&["devices", "-l"], ADB_LIST_TIMEOUT).await?;
     Ok(parse_adb_devices(&out))
 }
 
 /// Reads the version and location of the `adb` that KOD runs.
 /// Returns [`PalError::ToolNotFound`] when adb is not installed.
 pub async fn adb_tool_info() -> Result<AdbToolInfo, PalError> {
-    let out = exec("adb", &["version"], ADB_VERSION_TIMEOUT).await?;
+    let out = run_adb_command(&["version"], ADB_VERSION_TIMEOUT).await?;
     Ok(parse_adb_version(&out))
 }
 

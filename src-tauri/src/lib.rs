@@ -7,6 +7,7 @@ pub mod tui; // standalone terminal UI, --tui (src/tui/mod.rs)
 use crate::core::device_pool::DevicePool;
 use crate::ipc::AppState;
 use crate::protocols::android::discovery::MarketNames;
+use crate::protocols::android::server;
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -25,7 +26,7 @@ pub async fn start_tui_mode(pool: Arc<DevicePool>) -> Result<(), BackendError> {
 
 /// Launches the Tauri GUI desktop application.
 pub fn start_gui_mode(pool: Arc<DevicePool>) -> Result<(), BackendError> {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .manage(AppState {
             pool,
             market_names: MarketNames::default(),
@@ -40,6 +41,14 @@ pub fn start_gui_mode(pool: Arc<DevicePool>) -> Result<(), BackendError> {
             ipc::attach_android,
             ipc::detach_slot,
         ])
-        .run(tauri::generate_context!())
-        .map_err(|e| BackendError::Tauri(e.to_string()))
+        .build(tauri::generate_context!())
+        .map_err(|e| BackendError::Tauri(e.to_string()))?;
+    app.run(|_app, event| {
+        // The last window was closed and the app is about to end. The callback runs on the main
+        // thread, outside the async runtime, so it can wait here for `adb kill-server`.
+        if let tauri::RunEvent::Exit = event {
+            tauri::async_runtime::block_on(server::stop_if_started_by_kod());
+        }
+    });
+    Ok(())
 }
