@@ -159,6 +159,7 @@ impl MobileDevice for AppleDevice {
             sha256_hex: compute_sha256(&serialized),
             size_bytes: serialized.len() as u64,
             encrypted: true,
+            item_count: None,
         })
     }
 
