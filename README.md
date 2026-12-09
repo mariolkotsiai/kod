@@ -35,7 +35,7 @@ KOD does it locally:
 | Feature | Android | iPhone |
 |---|---|---|
 | Photos and videos | Planned | Planned (see [Things to know](#things-to-know)) |
-| Contacts | Planned | Planned |
+| Contacts | Backup works (names and phone numbers), restore planned | Planned |
 | Messages (SMS) | Planned, view/export only | Planned, view/export only |
 | Phone-to-phone transfer (Android and iPhone, any direction) | Planned | Planned |
 | Full device backup | Not possible without root (app data is protected by Android) | Planned (standard local iPhone backup) |
@@ -63,8 +63,9 @@ You may only use KOD on devices you own or are authorized to manage.
 | Safe execution of `adb` / libimobiledevice tools (no shell, allowlist, timeouts) | Implemented and tested |
 | Connecting an Android phone from the app (needs `adb`, see [Requirements](#for-android-phones)) | Implemented and tested with one phone (POCO F6, Android 16, Windows 11) |
 | Android diagnostics: battery level, temperature, charge cycles and full-charge capacity (mAh), storage | Implemented and tested with the same phone. Battery health (%) shows "n/a" when the phone does not report its design capacity (as on that phone) |
+| Android contacts backup (names, phone numbers and their types), encrypted | Implemented and tested with the same phone |
 | Connecting an iPhone from the app | **Not yet** |
-| Backup, transfer, restore with a real phone | **Not yet** |
+| Restore to the phone, phone-to-phone transfer | **Not yet** |
 | Windows installer (not code-signed yet) | Built automatically for each release, see [Installing KOD](#installing-kod) |
 
 ## Requirements
@@ -159,6 +160,9 @@ app is built from.
   originals are in iCloud, not on the phone. A cable backup only contains what is on the phone.
 - **Android app data.** Android protects each app's private data. Without root (which this project
   will not use), only shared storage, contacts, messages and similar data can be backed up.
+- **Android contacts backup** saves every phone number with its contact's name and number type
+  (mobile, home, ...). The same number kept by several accounts (Google, SIM, messaging apps) is
+  saved once. Other contact details (emails, addresses, photos) are not saved yet.
 - **Messages** can be exported and viewed, but writing them back to a phone is limited by Android and
   iOS and may not be supported.
 - **Two phones** can be connected at the same time, each in its own slot. A third phone is refused.

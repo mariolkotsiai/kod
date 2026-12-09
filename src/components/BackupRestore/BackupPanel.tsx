@@ -5,7 +5,7 @@ const MIN_PASSPHRASE_CHARS = 12;
 
 /** Modes the backend implements today; the others are listed but disabled. */
 const MODES: { value: BackupMode; label: string; available: boolean }[] = [
-  { value: "Selective", label: "Selective", available: true },
+  { value: "Selective", label: "Selective (contacts)", available: true },
   { value: "FullData", label: "FullData (not implemented)", available: false },
   { value: "FullImage", label: "FullImage (not implemented)", available: false },
 ];
@@ -90,9 +90,17 @@ export function BackupPanel({ disabled, onBackup }: BackupPanelProps) {
         A lost passphrase cannot be recovered: the backup cannot be decrypted without it.
       </p>
       {lastBackup && (
-        <p className="mt-3 break-all font-mono text-xs text-emerald-300">
-          SHA-256: {lastBackup.sha256_hex} ({lastBackup.size_bytes} B)
-        </p>
+        <div className="mt-3 space-y-1 text-xs text-emerald-300">
+          {lastBackup.item_count !== null && (
+            <p>
+              Saved {lastBackup.item_count} contact phone number
+              {lastBackup.item_count === 1 ? "" : "s"}.
+            </p>
+          )}
+          <p className="break-all font-mono">
+            SHA-256: {lastBackup.sha256_hex} ({lastBackup.size_bytes} B)
+          </p>
+        </div>
       )}
     </div>
   );

@@ -83,6 +83,8 @@ export interface BackupResult {
   sha256_hex: string;
   size_bytes: number;
   encrypted: boolean;
+  /** Items in the archive (Android contacts backup: phone numbers saved); null = not counted. */
+  item_count: number | null;
 }
 
 export interface RestoreResult {

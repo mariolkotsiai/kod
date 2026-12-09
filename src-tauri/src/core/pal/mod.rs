@@ -114,6 +114,9 @@ pub struct BackupResult {
     pub sha256_hex: String,
     pub size_bytes: u64,
     pub encrypted: bool,
+    /// How many items the archive holds (an Android contacts backup: phone numbers saved);
+    /// `None` when the mode does not count items.
+    pub item_count: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

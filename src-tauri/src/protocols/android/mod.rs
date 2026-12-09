@@ -1,4 +1,5 @@
 mod battery;
+pub mod contacts;
 pub mod discovery;
 pub mod executor;
 pub mod server;
@@ -246,25 +247,22 @@ impl MobileDevice for AndroidDevice {
         verify_adb_host_trust(&self.serial).await?;
 
         let mode_label = mode.as_str();
-        let raw_payload = Zeroizing::new(match mode {
-            BackupMode::Selective => run_adb(
-                &self.serial,
-                &[
-                    "shell",
-                    "content",
-                    "query",
-                    "--uri",
-                    "content://com.android.contacts/data/phones",
-                ],
-            )
-            .await?
-            .into_bytes(),
+        let (raw_payload, item_count) = match mode {
+            // Selective = the phone's contacts (name, number, number type and label) for now.
+            BackupMode::Selective => {
+                // Holds every name and number: wiped when dropped, like the payload.
+                let stdout =
+                    Zeroizing::new(run_adb(&self.serial, &contacts::QUERY_PHONES_ARGS).await?);
+                let phones = contacts::parse_phones(&stdout)?;
+                let count = phones.len() as u64;
+                (contacts::encode_payload(phones)?, count)
+            }
             BackupMode::FullData | BackupMode::FullImage => {
                 return Err(PalError::UnsupportedState(format!(
                     "Backup mode '{mode_label}' is not implemented for Android"
                 )));
             }
-        });
+        };
 
         let meta = ArchiveMeta {
             device_id: &self.serial,
@@ -287,6 +285,7 @@ impl MobileDevice for AndroidDevice {
             sha256_hex: compute_sha256(&serialized),
             size_bytes: serialized.len() as u64,
             encrypted: true,
+            item_count: Some(item_count),
         })
     }
 
