@@ -146,6 +146,7 @@ To uninstall, open **Settings > Apps > Installed apps** (Windows 10: **Apps & fe
 **Kernel Overview and Diagnostics - KOD** and select **Uninstall**. To also delete the app data,
 check **Delete the application data** in the uninstaller (it is not checked by default). If KOD
 was installed for all users, only the data of the user who runs the uninstaller is deleted.
+**The app data includes your backups:** copy them somewhere else before you check that box.
 
 Each release also includes `sbom-cyclonedx.json`: a CycloneDX list (SBOM) of the Rust components the
 app is built from.
@@ -154,6 +155,9 @@ app is built from.
 
 - **Your backup passphrase cannot be recovered.** Without it, the backup cannot be opened by anyone,
   including you.
+- **Where backups are saved:** `%APPDATA%\io.github.mariolkotsiai.kod\backups`, one encrypted
+  `.ombackup` file per backup. In the app, **Where are my backups?** shows the full path and
+  **Open folder** opens it in File Explorer. Keep a copy on another disk as well.
 - **Older iPhones.** Apple's own Windows backup requires iOS 9 or later
   ([Apple](https://support.apple.com/en-us/108967)). KOD is not planned or tested for older versions.
 - **iPhone photos and iCloud.** If **iCloud Photos** uses **Optimize iPhone Storage**, the full-size

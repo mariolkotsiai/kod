@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { BackupMode, BackupResult } from "../../types/toolkit";
+import { BackupsInfoDialog } from "./BackupsInfoDialog";
 
 const MIN_PASSPHRASE_CHARS = 12;
 
@@ -12,17 +13,23 @@ const MODES: { value: BackupMode; label: string; available: boolean }[] = [
 
 interface BackupPanelProps {
   disabled: boolean;
+  /** Full path of the backups folder; null while unknown. */
+  location: string | null;
   onBackup: (mode: BackupMode, passphrase: string) => Promise<BackupResult | null>;
+  onOpenFolder: () => void;
 }
 
-export function BackupPanel({ disabled, onBackup }: BackupPanelProps) {
+export function BackupPanel({ disabled, location, onBackup, onOpenFolder }: BackupPanelProps) {
   const [mode, setMode] = useState<BackupMode>("Selective");
   const [passphrase, setPassphrase] = useState("");
   const [confirm, setConfirm] = useState("");
   const [lastBackup, setLastBackup] = useState<BackupResult | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const closeInfo = useCallback(() => setInfoOpen(false), []);
 
   // Count code points like the backend (chars().count()), not UTF-16 units.
-  const longEnough = [...passphrase].length >= MIN_PASSPHRASE_CHARS;
+  const chars = [...passphrase].length;
+  const longEnough = chars >= MIN_PASSPHRASE_CHARS;
   const matches = passphrase === confirm;
   const canSubmit = !disabled && longEnough && matches;
 
@@ -43,9 +50,18 @@ export function BackupPanel({ disabled, onBackup }: BackupPanelProps) {
 
   return (
     <div className="rounded-lg border border-slate-700 bg-slate-900/80 p-4 text-slate-100">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
-        Encrypted Backup (Argon2id + AES-256-GCM)
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
+          Encrypted Backup (Argon2id + AES-256-GCM)
+        </h2>
+        <button
+          type="button"
+          onClick={() => setInfoOpen(true)}
+          className="shrink-0 text-xs text-cyan-300 underline-offset-2 hover:underline"
+        >
+          Where are my backups?
+        </button>
+      </div>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <select
           value={mode}
@@ -83,11 +99,18 @@ export function BackupPanel({ disabled, onBackup }: BackupPanelProps) {
           Create Backup
         </button>
       </div>
+      {chars > 0 && (
+        <p className={`mt-2 text-xs ${longEnough ? "text-emerald-300" : "text-amber-300"}`}>
+          {chars}/{MIN_PASSPHRASE_CHARS} characters
+          {longEnough ? "" : ` (${MIN_PASSPHRASE_CHARS - chars} more needed)`}
+        </p>
+      )}
       {confirm.length > 0 && !matches && (
         <p className="mt-2 text-xs text-rose-300">Passphrases do not match.</p>
       )}
       <p className="mt-2 text-xs text-slate-400">
-        A lost passphrase cannot be recovered: the backup cannot be decrypted without it.
+        Use at least {MIN_PASSPHRASE_CHARS} characters: a few unrelated words are strong and easy to
+        remember. A lost passphrase cannot be recovered: the backup cannot be decrypted without it.
       </p>
       {lastBackup && (
         <div className="mt-3 space-y-1 text-xs text-emerald-300">
@@ -97,11 +120,30 @@ export function BackupPanel({ disabled, onBackup }: BackupPanelProps) {
               {lastBackup.item_count === 1 ? "" : "s"}.
             </p>
           )}
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Saved to:</span>
+            <span className="select-all break-all font-mono text-slate-100">
+              {lastBackup.archive_path}
+            </span>
+            <button
+              type="button"
+              onClick={onOpenFolder}
+              className="rounded border border-slate-600 px-2 py-0.5 text-slate-100 hover:border-slate-400"
+            >
+              Open folder
+            </button>
+          </div>
           <p className="break-all font-mono">
             SHA-256: {lastBackup.sha256_hex} ({lastBackup.size_bytes} B)
           </p>
         </div>
       )}
+      <BackupsInfoDialog
+        open={infoOpen}
+        location={location}
+        onClose={closeInfo}
+        onOpenFolder={onOpenFolder}
+      />
     </div>
   );
 }

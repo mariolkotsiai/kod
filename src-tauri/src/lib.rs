@@ -37,6 +37,8 @@ pub fn start_gui_mode(pool: Arc<DevicePool>) -> Result<(), BackendError> {
             ipc::run_diagnostics,
             ipc::run_backup,
             ipc::run_restore,
+            ipc::backups_location,
+            ipc::open_backups_folder,
             ipc::scan_android,
             ipc::attach_android,
             ipc::detach_slot,

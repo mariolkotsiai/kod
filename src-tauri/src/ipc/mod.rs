@@ -3,6 +3,7 @@
 
 use crate::core::archive_io::resolve_restore_path;
 use crate::core::device_pool::{DevicePool, DiscoveredUsbDevice, SlotStatus};
+use crate::core::exec::open_folder;
 use crate::core::pal::{
     BackupMode, BackupResult, DeviceSlot, DiagnosticsReport, PalError, Platform, RestoreMode,
     RestoreResult,
@@ -94,6 +95,23 @@ pub async fn run_backup(
         .backup(mode, passphrase.as_str(), &out_dir)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Where backups are written, for the UI ("Where are my backups?").
+#[tauri::command]
+pub async fn backups_location(app: AppHandle) -> Result<String, String> {
+    backups_dir(&app).map(|dir| dir.display().to_string())
+}
+
+/// Opens the backups folder in File Explorer, creating it first when no backup exists yet. The
+/// folder is decided here: the webview cannot pass a path.
+#[tauri::command]
+pub async fn open_backups_folder(app: AppHandle) -> Result<(), String> {
+    let dir = backups_dir(&app)?;
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|e| format!("Cannot create the backups folder: {e}"))?;
+    open_folder(&dir).map_err(|e| format!("Cannot open File Explorer: {e}"))
 }
 
 #[tauri::command]

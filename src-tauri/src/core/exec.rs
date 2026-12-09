@@ -2,6 +2,9 @@
 
 use crate::core::pal::PalError;
 use std::io::ErrorKind;
+use std::path::Path;
+#[cfg(windows)]
+use std::path::PathBuf;
 use std::time::Duration;
 use tokio::{process::Command, time::timeout};
 
@@ -53,6 +56,35 @@ pub async fn exec_raw(
     })
 }
 
+/// Full path of Windows File Explorer: taken from the Windows folder, so a program with the same
+/// name next to KOD or on PATH is never started instead (see SECURITY.md for the lookup order).
+#[cfg(windows)]
+fn explorer_path() -> PathBuf {
+    std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+        .join("explorer.exe")
+}
+
+/// Opens `dir` in File Explorer and returns at once. The folder is Explorer's only argument and
+/// no shell is involved. Explorer hands the window to the running desktop and exits, often with
+/// status 1, so its exit status is not checked and its end is not awaited (it must not be
+/// killed either: when it is the desktop itself, that would close the window).
+/// Must be called inside the async runtime (Tauri commands are).
+#[cfg(windows)]
+pub fn open_folder(dir: &Path) -> std::io::Result<()> {
+    Command::new(explorer_path()).arg(dir).spawn().map(drop)
+}
+
+/// Only Windows is supported for now.
+#[cfg(not(windows))]
+pub fn open_folder(_dir: &Path) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        ErrorKind::Unsupported,
+        "opening a folder is only supported on Windows",
+    ))
+}
+
 /// Like [`exec_raw`] but maps a non-zero exit status to an error and returns stdout on success.
 /// Raw stderr is logged at debug level only; it is never forwarded to the UI.
 pub async fn exec(program: &str, args: &[&str], limit: Duration) -> Result<String, PalError> {
@@ -64,4 +96,16 @@ pub async fn exec(program: &str, args: &[&str], limit: Duration) -> Result<Strin
         )));
     }
     Ok(out.stdout)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explorer_is_started_by_its_full_path() {
+        let path = explorer_path();
+        assert!(path.is_absolute());
+        assert!(path.ends_with("explorer.exe"));
+    }
 }

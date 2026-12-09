@@ -139,6 +139,23 @@ export function useDevicePool() {
     []
   );
 
+  /** Where backups are saved (null until the backend answered). */
+  const [backupsLocation, setBackupsLocation] = useState<string | null>(null);
+
+  useEffect(() => {
+    invoke<string>("backups_location")
+      .then(setBackupsLocation)
+      .catch((err: unknown) => setError(toMessage(err)));
+  }, []);
+
+  const openBackupsFolder = useCallback(async () => {
+    try {
+      await invoke("open_backups_folder");
+    } catch (err) {
+      setError(toMessage(err));
+    }
+  }, []);
+
   const runRestore = useCallback(
     async (
       slotIdx: 0 | 1,
@@ -181,5 +198,7 @@ export function useDevicePool() {
     runDiagnostics,
     runBackup,
     runRestore,
+    backupsLocation,
+    openBackupsFolder,
   };
 }
