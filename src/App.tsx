@@ -29,6 +29,8 @@ export default function App() {
     detachSlot,
     runDiagnostics,
     runBackup,
+    backupsLocation,
+    openBackupsFolder,
   } = useDevicePool();
   const [selected, setSelected] = useState<0 | 1>(0);
   const [measurement, setMeasurement] = useState<DiagnosticsMeasurement | null>(null);
@@ -122,7 +124,9 @@ export default function App() {
         />
         <BackupPanel
           disabled={busy || !hasDevice}
+          location={backupsLocation}
           onBackup={(mode, passphrase) => runBackup(selected, mode, passphrase)}
+          onOpenFolder={() => void openBackupsFolder()}
         />
       </div>
     </main>

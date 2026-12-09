@@ -7,6 +7,8 @@ fn main() {
             "run_diagnostics",
             "run_backup",
             "run_restore",
+            "backups_location",
+            "open_backups_folder",
             "scan_android",
             "attach_android",
             "detach_slot",
